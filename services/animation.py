@@ -28,23 +28,35 @@ def create_heart_video(output_path):
     font = ImageFont.truetype(fontfile, 11)
     center_font = ImageFont.truetype(fontfile, 34)
 
-    locations = []
+from PIL import Image, ImageDraw
 
-    for row in range(-10, 11):
-        for col in range(-13, 14):
-            x = col * 0.095
-            y = row * 0.105
+mask = Image.new("L", (W, H), 0)
+md = ImageDraw.Draw(mask)
 
-            heart = (x*x + y*y - 1)**3 - x*x*y*y*y
+heart_points = []
 
-            if heart <= 0:
-                px = int(W/2 + x*235)
-                py = int(H/2 - y*205)
-                locations.append((px, py, len(locations)))
+for i in range(500):
+    t = 2 * math.pi * i / 500
 
-    locations.sort(
-        key=lambda p: math.sin(p[2]*12.9898)*43758.5453 % 1
-    )
+    x = 16 * math.sin(t)**3
+    y = (13 * math.cos(t) - 5 * math.cos(2*t)
+         - 2 * math.cos(3*t) - math.cos(4*t))
+
+    px = W/2 + x * 14
+    py = H/2 - y * 14
+
+    heart_points.append((px, py))
+
+md.polygon(heart_points, fill=255)
+
+locations = []
+
+for y in range(190, 620, 17):
+    for x in range(120, 600, 12):
+        if mask.getpixel((x, y)) > 0:
+            locations.append((x, y, len(locations)))
+
+locations.sort(key=lambda p: p[1])
 
     with tempfile.TemporaryDirectory() as tmp:
         frames = Path(tmp)
