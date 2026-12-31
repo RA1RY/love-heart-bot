@@ -1,10 +1,15 @@
+
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-import math, shutil, subprocess, tempfile, os
+import math
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 W, H = 720, 720
 FPS = 20
-DURATION = 7
+BUILD_TIME = 15
+HOLD_TIME = 2
 
 PHRASES = [
     "Я тебя люблю", "I love you", "Je t'aime",
@@ -15,9 +20,12 @@ PHRASES = [
 ]
 
 COLORS = [
-    (255, 70, 120), (255, 140, 180),
-    (255, 210, 230), (255, 100, 150)
+    (255, 75, 125),
+    (255, 145, 185),
+    (255, 205, 225),
+    (255, 105, 155)
 ]
+
 
 def create_heart_video(output_path):
     ffmpeg = shutil.which("ffmpeg")
@@ -26,65 +34,78 @@ def create_heart_video(output_path):
 
     fontfile = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     font = ImageFont.truetype(fontfile, 11)
-    center_font = ImageFont.truetype(fontfile, 34)
-
-    locations = []
-
-    for row in range(500):
-        t = 2 * math.pi * row / 500
-        x = 16 * math.sin(t)**3
-        y = 13*math.cos(t)-5*math.cos(2*t)-2*math.cos(3*t)-math.cos(4*t)
 
     mask = Image.new("L", (W, H), 0)
     md = ImageDraw.Draw(mask)
 
     points = []
-    for i in range(500):
-        t = 2 * math.pi * i / 500
-        x = 16 * math.sin(t)**3
-        y = 13*math.cos(t)-5*math.cos(2*t)-2*math.cos(3*t)-math.cos(4*t)
-        points.append((W/2+x*13, H/2-y*13))
+    for i in range(600):
+        t = 2 * math.pi * i / 600
+        x = 16 * math.sin(t) ** 3
+        y = (
+            13 * math.cos(t)
+            - 5 * math.cos(2 * t)
+            - 2 * math.cos(3 * t)
+            - math.cos(4 * t)
+        )
+        points.append((W / 2 + x * 15, H / 2 - y * 15))
 
     md.polygon(points, fill=255)
 
-    for y in range(170, 620, 15):
-        for x in range(100, 620, 15):
+    # Редкая сетка: между фразами остаются промежутки
+    locations = []
+    row = 0
+
+    for y in range(110, 630, 30):
+        offset = 0 if row % 2 == 0 else 55
+
+        for x in range(130 + offset, 610, 110):
             if mask.getpixel((x, y)) > 0:
-                locations.append((x, y, len(locations)))
+                locations.append((x, y))
+        row += 1
+
+    total_frames = (BUILD_TIME + HOLD_TIME) * FPS
 
     with tempfile.TemporaryDirectory() as tmp:
         frames = Path(tmp)
 
-        for frame in range(FPS * DURATION):
-            progress = frame / (FPS * DURATION - 1)
-            im = Image.new("RGB", (W, H), (7, 5, 12))
-            draw = ImageDraw.Draw(im)
+        for frame in range(total_frames):
+            progress = min(1, frame / (BUILD_TIME * FPS))
+            visible = int(len(locations) * progress)
 
-            halo = Image.new("RGBA", (W, H), (0,0,0,0))
+            im = Image.new("RGB", (W, H), (8, 5, 14))
+
+            halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             hd = ImageDraw.Draw(halo)
-            hd.ellipse((140, 140, 580, 580), fill=(140, 10, 55, 30))
-            halo = halo.filter(ImageFilter.GaussianBlur(65))
-            im = Image.alpha_composite(im.convert("RGBA"), halo).convert("RGB")
+            hd.ellipse(
+                (120, 120, 600, 600),
+                fill=(160, 10, 65, 35)
+            )
+            halo = halo.filter(ImageFilter.GaussianBlur(75))
+            im = Image.alpha_composite(
+                im.convert("RGBA"), halo
+            ).convert("RGB")
+
             draw = ImageDraw.Draw(im)
 
-            visible = int(len(locations) * min(1, progress * 1.6))
+            for j, (x, y) in enumerate(locations[:visible]):
+                phrase = PHRASES[j % len(PHRASES)]
+                color = COLORS[j % len(COLORS)]
 
-            for j, (x, y, idx) in enumerate(locations[:visible]):
                 draw.text(
                     (x, y),
-                    PHRASES[j % len(PHRASES)],
+                    phrase,
                     font=font,
-                    fill=COLORS[j % len(COLORS)],
+                    fill=color,
                     anchor="mm"
                 )
 
-            if progress > 0.75:
-                draw.text(
-                    (W/2, H/2),
-                    "Я тебя люблю",
-                    font=center_font,
-                    fill=(255, 235, 245),
-                    anchor="mm"
+            # Тонкий контур сердца
+            if progress >= 1:
+                draw.line(
+                    points + [points[0]],
+                    fill=(255, 90, 150),
+                    width=2
                 )
 
             im.save(frames / f"frame_{frame:04d}.png")
